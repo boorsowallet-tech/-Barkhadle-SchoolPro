@@ -1,0 +1,241 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and active role configuration for Barkhadle Primary School.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "email": { "type": "string", "description": "Verified Google email address." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "TEACHER", "ACCOUNTANT", "RECEPTIONIST", "PARENT", "STUDENT"] },
+        "schoolName": { "type": "string", "description": "School display name." },
+        "academicYear": { "type": "string", "description": "Active academic year e.g. 2026-2027." },
+        "currentTerm": { "type": "string", "description": "Active term e.g. Term 1." },
+        "phone": { "type": "string", "description": "Contact phone number." },
+        "linkedStudentId": { "type": "string", "description": "Optional linked student ID for Parent/Student portal preview." },
+        "linkedTeacherId": { "type": "string", "description": "Optional linked teacher ID for Teacher portal preview." },
+        "seededVersion": { "type": "integer", "description": "Version integer marking Barkhadle dataset import state." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "role", "schoolName", "academicYear", "currentTerm", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Student record preserving original Barkhadle Primary School IDs (S204450-S204549) and imported fields.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "description": "Official school student ID e.g. S204450." },
+        "fullName": { "type": "string", "description": "Student full name." },
+        "gender": { "type": "string", "enum": ["Male", "Female"] },
+        "dateOfBirth": { "type": "string", "description": "Date of birth (YYYY-MM-DD) or blank if unavailable." },
+        "className": { "type": "string", "description": "Grade/class name e.g. Grade 1." },
+        "parentName": { "type": "string", "description": "Parent or guardian name." },
+        "parentPhone": { "type": "string", "description": "Parent phone stored as text preserving leading zeros." },
+        "address": { "type": "string", "description": "Home address." },
+        "photoUri": { "type": "string", "description": "Optional local photo URI from Photo Picker." },
+        "admissionDate": { "type": "string", "description": "Admission date string." },
+        "status": { "type": "string", "enum": ["ACTIVE", "ARCHIVED", "TRANSFERRED", "GRADUATED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "fullName", "gender", "className", "parentPhone", "status", "createdAt", "updatedAt"]
+    },
+    "Teacher": {
+      "title": "Teacher",
+      "description": "Teacher record preserving Barkhadle IDs (BPT-01 to BPT-20).",
+      "type": "object",
+      "properties": {
+        "teacherId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "gender": { "type": "string", "enum": ["Male", "Female", "Unspecified"] },
+        "subject": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "address": { "type": "string" },
+        "qualification": { "type": "string" },
+        "assignedClasses": { "type": "array" },
+        "assignedSubjects": { "type": "array" },
+        "salary": { "type": "number" },
+        "employmentDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teacherId", "fullName", "subject", "phone", "status", "createdAt", "updatedAt"]
+    },
+    "SchoolClass": {
+      "title": "SchoolClass",
+      "description": "Grade level and section definition.",
+      "type": "object",
+      "properties": {
+        "className": { "type": "string" },
+        "gradeLevel": { "type": "string" },
+        "section": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "academicYear": { "type": "string" },
+        "capacity": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["className", "gradeLevel", "academicYear", "capacity", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily student attendance keyed deterministically by studentId_date to prevent duplicates.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "className": { "type": "string" },
+        "date": { "type": "string" },
+        "status": { "type": "string", "enum": ["PRESENT", "ABSENT", "LATE", "EXCUSED"] },
+        "recordedBy": { "type": "string" },
+        "remarks": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "studentName", "className", "date", "status", "recordedBy", "createdAt", "updatedAt"]
+    },
+    "StudentFee": {
+      "title": "StudentFee",
+      "description": "Assigned fee obligation for a student.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "className": { "type": "string" },
+        "feeTitle": { "type": "string" },
+        "feeType": { "type": "string", "enum": ["MONTHLY", "TERM", "REGISTRATION", "OTHER"] },
+        "amountDue": { "type": "number" },
+        "term": { "type": "string" },
+        "academicYear": { "type": "string" },
+        "dueDate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "studentName", "className", "feeTitle", "feeType", "amountDue", "term", "academicYear", "createdAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Auditable immutable payment receipt record.",
+      "type": "object",
+      "properties": {
+        "receiptNumber": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "className": { "type": "string" },
+        "amount": { "type": "number" },
+        "paymentDate": { "type": "string" },
+        "paymentMethod": { "type": "string", "enum": ["CASH", "MOBILE_MONEY", "BANK_TRANSFER", "CARD", "OTHER"] },
+        "receivedBy": { "type": "string" },
+        "description": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["receiptNumber", "studentId", "studentName", "className", "amount", "paymentDate", "paymentMethod", "receivedBy", "createdAt", "updatedAt"]
+    },
+    "ExpenseRecord": {
+      "title": "ExpenseRecord",
+      "description": "School operational expense entry.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["SALARIES", "ELECTRICITY", "WATER", "SUPPLIES", "MAINTENANCE", "OTHER"] },
+        "amount": { "type": "number" },
+        "expenseDate": { "type": "string" },
+        "description": { "type": "string" },
+        "authorizedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "amount", "expenseDate", "authorizedBy", "createdAt", "updatedAt"]
+    },
+    "Exam": {
+      "title": "Exam",
+      "description": "Academic examination event.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "term": { "type": "string" },
+        "academicYear": { "type": "string" },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["SCHEDULED", "ACTIVE", "COMPLETED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "term", "academicYear", "status", "createdAt", "updatedAt"]
+    },
+    "ExamResult": {
+      "title": "ExamResult",
+      "description": "Subject score for a student in an exam.",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string" },
+        "examTitle": { "type": "string" },
+        "term": { "type": "string" },
+        "academicYear": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "className": { "type": "string" },
+        "subjectName": { "type": "string" },
+        "marksObtained": { "type": "number" },
+        "maxMarks": { "type": "number" },
+        "grade": { "type": "string" },
+        "remarks": { "type": "string" },
+        "enteredBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["examId", "examTitle", "term", "academicYear", "studentId", "studentName", "className", "subjectName", "marksObtained", "maxMarks", "grade", "enteredBy", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "School announcement or notification alert.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "targetRole": { "type": "string", "enum": ["ALL", "TEACHER", "PARENT", "STUDENT", "STAFF"] },
+        "priority": { "type": "string", "enum": ["NORMAL", "IMPORTANT", "URGENT"] },
+        "category": { "type": "string" },
+        "postedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "targetRole", "priority", "category", "postedBy", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative audit log entry.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string" },
+        "entityType": { "type": "string" },
+        "entityId": { "type": "string" },
+        "summary": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "entityType", "entityId", "summary", "actorEmail", "actorRole", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "UserProfile" }, "description": "Owner profile and role settings" },
+    "/users/{userId}/students/{studentDocId}": { "schema": { "$ref": "Student" }, "description": "Students collection" },
+    "/users/{userId}/teachers/{teacherDocId}": { "schema": { "$ref": "Teacher" }, "description": "Teachers collection" },
+    "/users/{userId}/classes/{classDocId}": { "schema": { "$ref": "SchoolClass" }, "description": "Classes collection" },
+    "/users/{userId}/attendance/{attendanceDocId}": { "schema": { "$ref": "AttendanceRecord" }, "description": "Daily attendance records" },
+    "/users/{userId}/student_fees/{studentFeeId}": { "schema": { "$ref": "StudentFee" }, "description": "Student fee obligations" },
+    "/users/{userId}/payments/{paymentId}": { "schema": { "$ref": "PaymentRecord" }, "description": "Auditable payment receipts" },
+    "/users/{userId}/expenses/{expenseId}": { "schema": { "$ref": "ExpenseRecord" }, "description": "School expenses" },
+    "/users/{userId}/exams/{examId}": { "schema": { "$ref": "Exam" }, "description": "Examinations" },
+    "/users/{userId}/exam_results/{resultId}": { "schema": { "$ref": "ExamResult" }, "description": "Examination marks and grades" },
+    "/users/{userId}/announcements/{announcementId}": { "schema": { "$ref": "Announcement" }, "description": "Announcements and notifications" },
+    "/users/{userId}/audit_logs/{logId}": { "schema": { "$ref": "AuditLog" }, "description": "Immutable administrative audit logs" }
+  }
+}

@@ -1,0 +1,481 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isRecentTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isStringList(data, field, maxLen) {
+      return !(field in data) || (
+        data[field] is list &&
+        data[field].size() <= maxLen &&
+        (data[field].size() == 0 || data[field][0] is string)
+      );
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'zaakirzakariye@gmail.com';
+    }
+
+    function isValidRole(role) {
+      return role in [
+        'SUPER_ADMIN', 'SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER',
+        'ACCOUNTANT', 'RECEPTIONIST', 'PARENT', 'STUDENT'
+      ];
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             isValidRole(data.role) &&
+             data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 140 &&
+             data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 30 &&
+             data.currentTerm is string && data.currentTerm.size() >= 1 && data.currentTerm.size() <= 40 &&
+             isOptionalString(data, 'email', 160) &&
+             isOptionalString(data, 'phone', 40) &&
+             isOptionalString(data, 'linkedStudentId', 64) &&
+             isOptionalString(data, 'linkedTeacherId', 64) &&
+             (!('seededVersion' in data) || (data.seededVersion is int && data.seededVersion >= 0 && data.seededVersion <= 1000)) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidStudent(data) {
+      return data.studentId is string && data.studentId.size() >= 2 && data.studentId.size() <= 40 &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 140 &&
+             data.gender in ['Male', 'Female'] &&
+             data.className is string && data.className.size() >= 1 && data.className.size() <= 60 &&
+             data.parentPhone is string && data.parentPhone.size() <= 40 &&
+             data.status in ['ACTIVE', 'ARCHIVED', 'TRANSFERRED', 'GRADUATED'] &&
+             isOptionalString(data, 'dateOfBirth', 32) &&
+             isOptionalString(data, 'parentName', 140) &&
+             isOptionalString(data, 'address', 240) &&
+             isOptionalString(data, 'photoUri', 500) &&
+             isOptionalString(data, 'admissionDate', 32) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidTeacher(data) {
+      return data.teacherId is string && data.teacherId.size() >= 2 && data.teacherId.size() <= 40 &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 140 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80 &&
+             data.phone is string && data.phone.size() <= 40 &&
+             data.status in ['ACTIVE', 'INACTIVE'] &&
+             (!('gender' in data) || data.gender in ['Male', 'Female', 'Unspecified']) &&
+             isOptionalString(data, 'email', 160) &&
+             isOptionalString(data, 'address', 240) &&
+             isOptionalString(data, 'qualification', 140) &&
+             isOptionalString(data, 'employmentDate', 32) &&
+             isStringList(data, 'assignedClasses', 20) &&
+             isStringList(data, 'assignedSubjects', 20) &&
+             (!('salary' in data) || (data.salary is number && data.salary >= 0 && data.salary <= 1000000)) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidSchoolClass(data) {
+      return data.className is string && data.className.size() >= 1 && data.className.size() <= 60 &&
+             data.gradeLevel is string && data.gradeLevel.size() >= 1 && data.gradeLevel.size() <= 40 &&
+             data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 30 &&
+             data.capacity is int && data.capacity >= 1 && data.capacity <= 500 &&
+             isOptionalString(data, 'section', 20) &&
+             isOptionalString(data, 'teacherId', 40) &&
+             isOptionalString(data, 'teacherName', 140) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidAttendance(data) {
+      return data.studentId is string && data.studentId.size() >= 2 && data.studentId.size() <= 40 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 140 &&
+             data.className is string && data.className.size() >= 1 && data.className.size() <= 60 &&
+             data.date is string && data.date.size() == 10 &&
+             data.status in ['PRESENT', 'ABSENT', 'LATE', 'EXCUSED'] &&
+             data.recordedBy is string && data.recordedBy.size() >= 1 && data.recordedBy.size() <= 120 &&
+             isOptionalString(data, 'remarks', 240) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidStudentFee(data) {
+      return data.studentId is string && data.studentId.size() >= 2 && data.studentId.size() <= 40 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 140 &&
+             data.className is string && data.className.size() >= 1 && data.className.size() <= 60 &&
+             data.feeTitle is string && data.feeTitle.size() >= 1 && data.feeTitle.size() <= 120 &&
+             data.feeType in ['MONTHLY', 'TERM', 'REGISTRATION', 'OTHER'] &&
+             data.amountDue is number && data.amountDue > 0 && data.amountDue <= 1000000 &&
+             data.term is string && data.term.size() >= 1 && data.term.size() <= 40 &&
+             data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 30 &&
+             isOptionalString(data, 'dueDate', 32) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidPayment(data) {
+      return data.receiptNumber is string && data.receiptNumber.size() >= 3 && data.receiptNumber.size() <= 60 &&
+             data.studentId is string && data.studentId.size() >= 2 && data.studentId.size() <= 40 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 140 &&
+             data.className is string && data.className.size() >= 1 && data.className.size() <= 60 &&
+             data.amount is number && data.amount > 0 && data.amount <= 1000000 &&
+             data.paymentDate is string && data.paymentDate.size() == 10 &&
+             data.paymentMethod in ['CASH', 'MOBILE_MONEY', 'BANK_TRANSFER', 'CARD', 'OTHER'] &&
+             data.receivedBy is string && data.receivedBy.size() >= 1 && data.receivedBy.size() <= 120 &&
+             isOptionalString(data, 'description', 240) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidExpense(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.category in ['SALARIES', 'ELECTRICITY', 'WATER', 'SUPPLIES', 'MAINTENANCE', 'OTHER'] &&
+             data.amount is number && data.amount > 0 && data.amount <= 1000000 &&
+             data.expenseDate is string && data.expenseDate.size() == 10 &&
+             data.authorizedBy is string && data.authorizedBy.size() >= 1 && data.authorizedBy.size() <= 120 &&
+             isOptionalString(data, 'description', 300) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidExam(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.term is string && data.term.size() >= 1 && data.term.size() <= 40 &&
+             data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 30 &&
+             data.status in ['SCHEDULED', 'ACTIVE', 'COMPLETED'] &&
+             isOptionalString(data, 'startDate', 32) &&
+             isOptionalString(data, 'endDate', 32) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidExamResult(data) {
+      return data.examId is string && data.examId.size() >= 1 && data.examId.size() <= 80 &&
+             data.examTitle is string && data.examTitle.size() >= 1 && data.examTitle.size() <= 120 &&
+             data.term is string && data.term.size() >= 1 && data.term.size() <= 40 &&
+             data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 30 &&
+             data.studentId is string && data.studentId.size() >= 2 && data.studentId.size() <= 40 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 140 &&
+             data.className is string && data.className.size() >= 1 && data.className.size() <= 60 &&
+             data.subjectName is string && data.subjectName.size() >= 1 && data.subjectName.size() <= 80 &&
+             data.marksObtained is number && data.marksObtained >= 0 && data.marksObtained <= 1000 &&
+             data.maxMarks is number && data.maxMarks > 0 && data.maxMarks <= 1000 &&
+             data.marksObtained <= data.maxMarks &&
+             data.grade is string && data.grade.size() >= 1 && data.grade.size() <= 10 &&
+             data.enteredBy is string && data.enteredBy.size() >= 1 && data.enteredBy.size() <= 120 &&
+             isOptionalString(data, 'remarks', 200) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidAnnouncement(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
+             data.targetRole in ['ALL', 'TEACHER', 'PARENT', 'STUDENT', 'STAFF'] &&
+             data.priority in ['NORMAL', 'IMPORTANT', 'URGENT'] &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.postedBy is string && data.postedBy.size() >= 1 && data.postedBy.size() <= 120 &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidAuditLog(data) {
+      return data.action is string && data.action.size() >= 1 && data.action.size() <= 60 &&
+             data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 60 &&
+             data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 120 &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400 &&
+             data.actorEmail is string && data.actorEmail.size() <= 160 &&
+             data.actorRole is string && data.actorRole.size() >= 1 && data.actorRole.size() <= 40 &&
+             isRecentTimestamp(data.createdAt);
+    }
+
+    // --- User Profile & Scoped Barkhadle School Collections ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'role', 'schoolName', 'academicYear', 'currentTerm', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'role', 'schoolName', 'academicYear', 'currentTerm', 'phone', 'linkedStudentId', 'linkedTeacherId', 'seededVersion', 'createdAt', 'updatedAt']) &&
+                       (incoming().role == 'SCHOOL_ADMIN' || isBootstrappedAdmin()) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'email', 'role', 'schoolName', 'academicYear',
+                         'currentTerm', 'phone', 'linkedStudentId', 'linkedTeacherId',
+                         'seededVersion', 'updatedAt'
+                       ]);
+
+      allow delete: if false;
+
+      // Students subcollection (preserves S204450-S204549 and imported records)
+      match /students/{studentDocId} {
+        allow get, list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(studentDocId) &&
+                         incoming().keys().hasAll(['studentId', 'fullName', 'gender', 'className', 'parentPhone', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['studentId', 'fullName', 'gender', 'dateOfBirth', 'className', 'parentName', 'parentPhone', 'address', 'photoUri', 'admissionDate', 'status', 'createdAt', 'updatedAt']) &&
+                         isValidStudent(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(studentDocId) &&
+                         isValidStudent(incoming()) &&
+                         incoming().studentId == existing().studentId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'fullName', 'gender', 'dateOfBirth', 'className', 'parentName',
+                           'parentPhone', 'address', 'photoUri', 'admissionDate', 'status', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(studentDocId);
+      }
+
+      // Teachers subcollection (BPT-01 to BPT-20)
+      match /teachers/{teacherDocId} {
+        allow get, list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(teacherDocId) &&
+                         incoming().keys().hasAll(['teacherId', 'fullName', 'subject', 'phone', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['teacherId', 'fullName', 'gender', 'subject', 'phone', 'email', 'address', 'qualification', 'assignedClasses', 'assignedSubjects', 'salary', 'employmentDate', 'status', 'createdAt', 'updatedAt']) &&
+                         isValidTeacher(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(teacherDocId) &&
+                         isValidTeacher(incoming()) &&
+                         incoming().teacherId == existing().teacherId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'fullName', 'gender', 'subject', 'phone', 'email', 'address',
+                           'qualification', 'assignedClasses', 'assignedSubjects', 'salary',
+                           'employmentDate', 'status', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(teacherDocId);
+      }
+
+      // Classes subcollection
+      match /classes/{classDocId} {
+        allow get, list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(classDocId) &&
+                         incoming().keys().hasAll(['className', 'gradeLevel', 'academicYear', 'capacity', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['className', 'gradeLevel', 'section', 'teacherId', 'teacherName', 'academicYear', 'capacity', 'createdAt', 'updatedAt']) &&
+                         isValidSchoolClass(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(classDocId) &&
+                         isValidSchoolClass(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'className', 'gradeLevel', 'section', 'teacherId', 'teacherName',
+                           'academicYear', 'capacity', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(classDocId);
+      }
+
+      // Attendance subcollection (deterministic doc ID prevents duplicates per student+date)
+      match /attendance/{attendanceDocId} {
+        allow get, list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(attendanceDocId) &&
+                         incoming().keys().hasAll(['studentId', 'studentName', 'className', 'date', 'status', 'recordedBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['studentId', 'studentName', 'className', 'date', 'status', 'recordedBy', 'remarks', 'createdAt', 'updatedAt']) &&
+                         isValidAttendance(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(attendanceDocId) &&
+                         isValidAttendance(incoming()) &&
+                         incoming().studentId == existing().studentId &&
+                         incoming().date == existing().date &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'studentName', 'className', 'status', 'recordedBy', 'remarks', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(attendanceDocId);
+      }
+
+      // Student Fees subcollection
+      match /student_fees/{studentFeeId} {
+        allow get, list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(studentFeeId) &&
+                         incoming().keys().hasAll(['studentId', 'studentName', 'className', 'feeTitle', 'feeType', 'amountDue', 'term', 'academicYear', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['studentId', 'studentName', 'className', 'feeTitle', 'feeType', 'amountDue', 'term', 'academicYear', 'dueDate', 'createdAt', 'updatedAt']) &&
+                         isValidStudentFee(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(studentFeeId) &&
+                         isValidStudentFee(incoming()) &&
+                         incoming().studentId == existing().studentId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'studentName', 'className', 'feeTitle', 'feeType', 'amountDue',
+                           'term', 'academicYear', 'dueDate', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(studentFeeId);
+      }
+
+      // Payments subcollection (append-only auditable financial ledger)
+      match /payments/{paymentId} {
+        allow get, list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(paymentId) &&
+                         incoming().keys().hasAll(['receiptNumber', 'studentId', 'studentName', 'className', 'amount', 'paymentDate', 'paymentMethod', 'receivedBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['receiptNumber', 'studentId', 'studentName', 'className', 'amount', 'paymentDate', 'paymentMethod', 'receivedBy', 'description', 'createdAt', 'updatedAt']) &&
+                         isValidPayment(incoming());
+
+        allow update, delete: if false;
+      }
+
+      // Expenses subcollection
+      match /expenses/{expenseId} {
+        allow get, list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         incoming().keys().hasAll(['title', 'category', 'amount', 'expenseDate', 'authorizedBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['title', 'category', 'amount', 'expenseDate', 'description', 'authorizedBy', 'createdAt', 'updatedAt']) &&
+                         isValidExpense(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         isValidExpense(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'category', 'amount', 'expenseDate', 'description', 'authorizedBy', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(expenseId);
+      }
+
+      // Exams subcollection
+      match /exams/{examId} {
+        allow get, list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(examId) &&
+                         incoming().keys().hasAll(['title', 'term', 'academicYear', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['title', 'term', 'academicYear', 'startDate', 'endDate', 'status', 'createdAt', 'updatedAt']) &&
+                         isValidExam(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(examId) &&
+                         isValidExam(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'term', 'academicYear', 'startDate', 'endDate', 'status', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(examId);
+      }
+
+      // Exam results subcollection
+      match /exam_results/{resultId} {
+        allow get, list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(resultId) &&
+                         incoming().keys().hasAll(['examId', 'examTitle', 'term', 'academicYear', 'studentId', 'studentName', 'className', 'subjectName', 'marksObtained', 'maxMarks', 'grade', 'enteredBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['examId', 'examTitle', 'term', 'academicYear', 'studentId', 'studentName', 'className', 'subjectName', 'marksObtained', 'maxMarks', 'grade', 'remarks', 'enteredBy', 'createdAt', 'updatedAt']) &&
+                         isValidExamResult(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(resultId) &&
+                         isValidExamResult(incoming()) &&
+                         incoming().examId == existing().examId &&
+                         incoming().studentId == existing().studentId &&
+                         incoming().subjectName == existing().subjectName &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'examTitle', 'term', 'academicYear', 'studentName', 'className',
+                           'marksObtained', 'maxMarks', 'grade', 'remarks', 'enteredBy', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(resultId);
+      }
+
+      // Announcements subcollection
+      match /announcements/{announcementId} {
+        allow get, list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(announcementId) &&
+                         incoming().keys().hasAll(['title', 'body', 'targetRole', 'priority', 'category', 'postedBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['title', 'body', 'targetRole', 'priority', 'category', 'postedBy', 'createdAt', 'updatedAt']) &&
+                         isValidAnnouncement(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(announcementId) &&
+                         isValidAnnouncement(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'body', 'targetRole', 'priority', 'category', 'postedBy', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(announcementId);
+      }
+
+      // Immutable Audit Logs subcollection
+      match /audit_logs/{logId} {
+        allow get, list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(logId) &&
+                         incoming().keys().hasAll(['action', 'entityType', 'entityId', 'summary', 'actorEmail', 'actorRole', 'createdAt']) &&
+                         incoming().keys().hasOnly(['action', 'entityType', 'entityId', 'summary', 'actorEmail', 'actorRole', 'createdAt']) &&
+                         isValidAuditLog(incoming());
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Barkhadle SMS",
+  "description": "School management system for Barkhadle Primary School with student records, teachers, classes, attendance, fees, exams, ID cards, portals, and reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
